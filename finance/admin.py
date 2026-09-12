@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Category, Transaction
+from .models import Category, Recurrence, Transaction
 
 
 @admin.register(Category)
@@ -16,3 +16,10 @@ class TransactionAdmin(admin.ModelAdmin):
     list_filter = ("category__type", "category")
     search_fields = ("description",)
     date_hierarchy = "date"
+
+
+@admin.register(Recurrence)
+class RecurrenceAdmin(admin.ModelAdmin):
+    list_display = ("description", "amount", "day_of_month", "category", "user", "active")
+    list_filter = ("category__type", "active")
+    search_fields = ("description",)

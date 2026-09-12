@@ -340,6 +340,20 @@ a {
     color: var(--color-text);
 }
 
+.form-group-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.form-group-checkbox label {
+    margin-bottom: 0;
+}
+
+.form-group-checkbox input {
+    width: auto;
+}
+
 .form-control:focus,
 .form-group input:focus,
 .form-group select:focus,
@@ -390,6 +404,18 @@ a {
 .transaction-desc {
     font-weight: 500;
     margin: 0;
+}
+
+.badge-muted {
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--color-text-muted);
+    background: var(--color-border-subtle);
+    vertical-align: middle;
 }
 
 .transaction-meta {

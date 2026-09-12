@@ -1,3 +1,4 @@
+import calendar
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -6,7 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .forms import TransactionForm
-from .models import Category, Transaction
+from .models import Category, Recurrence, Transaction
+from .services import generate_due_recurrences
 from .signals import DEFAULT_CATEGORIES
 
 User = get_user_model()
@@ -158,6 +160,98 @@ class TransactionListMonthFilterTests(TestCase):
         response = self.client.get(reverse("transaction-list"), {"year": 2026, "month": 13})
 
         self.assertEqual(response.status_code, 200)
+
+
+class GenerateDueRecurrencesTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="alice", password="senha-forte-123")
+        self.category = self.user.categories.filter(type=Category.Type.EXPENSE).first()
+        self.today = timezone.localdate()
+
+    def test_creates_transaction_for_active_recurrence(self):
+        recurrence = Recurrence.objects.create(
+            user=self.user, category=self.category,
+            description="Aluguel", amount=Decimal("1200.00"), day_of_month=5,
+        )
+
+        generate_due_recurrences(self.user)
+
+        transaction = Transaction.objects.get(recurrence=recurrence)
+        self.assertEqual(transaction.amount, Decimal("1200.00"))
+        self.assertEqual(transaction.date.year, self.today.year)
+        self.assertEqual(transaction.date.month, self.today.month)
+
+    def test_does_not_duplicate_on_second_call(self):
+        Recurrence.objects.create(
+            user=self.user, category=self.category,
+            description="Aluguel", amount=Decimal("1200.00"), day_of_month=5,
+        )
+
+        generate_due_recurrences(self.user)
+        generate_due_recurrences(self.user)
+
+        self.assertEqual(Transaction.objects.count(), 1)
+
+    def test_ignores_inactive_recurrence(self):
+        Recurrence.objects.create(
+            user=self.user, category=self.category,
+            description="Cancelado", amount=Decimal("50.00"), day_of_month=5, active=False,
+        )
+
+        generate_due_recurrences(self.user)
+
+        self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_caps_day_of_month_to_last_day_of_month(self):
+        Recurrence.objects.create(
+            user=self.user, category=self.category,
+            description="Assinatura", amount=Decimal("30.00"), day_of_month=31,
+        )
+
+        generate_due_recurrences(self.user)
+
+        transaction = Transaction.objects.get()
+        last_day_this_month = calendar.monthrange(self.today.year, self.today.month)[1]
+        self.assertEqual(transaction.date.day, last_day_this_month)
+
+    def test_does_not_affect_other_users(self):
+        other = User.objects.create_user(username="bob", password="senha-forte-123")
+        other_category = other.categories.filter(type=Category.Type.EXPENSE).first()
+        Recurrence.objects.create(
+            user=other, category=other_category,
+            description="Aluguel do Bob", amount=Decimal("900.00"), day_of_month=5,
+        )
+
+        generate_due_recurrences(self.user)
+
+        self.assertEqual(Transaction.objects.count(), 0)
+
+
+class RecurrencePermissionTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="owner", password="senha-forte-123")
+        self.other = User.objects.create_user(username="other", password="senha-forte-123")
+        self.category = self.owner.categories.filter(type=Category.Type.EXPENSE).first()
+        self.recurrence = Recurrence.objects.create(
+            user=self.owner, category=self.category,
+            description="Aluguel", amount=Decimal("1200.00"), day_of_month=5,
+        )
+
+    def test_owner_can_access_update_view(self):
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("recurrence-update", args=[self.recurrence.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_other_user_cannot_access_update_view(self):
+        self.client.force_login(self.other)
+        response = self.client.get(reverse("recurrence-update", args=[self.recurrence.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_other_user_cannot_delete_recurrence(self):
+        self.client.force_login(self.other)
+        response = self.client.post(reverse("recurrence-delete", args=[self.recurrence.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(Recurrence.objects.filter(pk=self.recurrence.pk).exists())
 
 
 class HealthzTests(TestCase):

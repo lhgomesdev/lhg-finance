@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Gastos recorrentes{% endblock %}
+{% block content %}
+<div class="list-header">
+    <h1>Gastos recorrentes</h1>
+    <a href="{% url 'recurrence-create' %}" class="btn btn-primary">+ Nova recorrência</a>
+</div>
+
+<div class="card card-flush">
+    {% if recurrences %}
+        <ul class="transaction-list">
+            {% for r in recurrences %}
+                <li>
+                    <div>
+                        <p class="transaction-desc">
+                            {{ r.description }}
+                            {% if not r.active %}<span class="badge-muted">inativa</span>{% endif %}
+                        </p>
+                        <p class="transaction-meta">{{ r.category.name }} · todo dia {{ r.day_of_month }}</p>
+                    </div>
+                    <div class="transaction-amount-group">
+                        <p class="transaction-amount {% if r.category.type == 'IN' %}text-income{% else %}text-expense{% endif %}">
+                            {% if r.category.type == 'IN' %}+{% else %}-{% endif %}R$ {{ r.amount }}
+                        </p>
+                        <a href="{% url 'recurrence-update' r.pk %}" class="transaction-action">Editar</a>
+                        <a href="{% url 'recurrence-delete' r.pk %}" class="transaction-action danger">Excluir</a>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="card-empty">Nenhum gasto recorrente cadastrado ainda.</p>
+    {% endif %}
+</div>
+{% endblock %}

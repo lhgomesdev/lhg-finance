@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Excluir recorrência{% endblock %}
+{% block content %}
+<div class="container-sm card">
+    <h1>Excluir recorrência</h1>
+    <p>
+        Tem certeza que deseja excluir "<strong>{{ object.description }}</strong>" (R$ {{ object.amount }})?
+        As transações já lançadas por ela não serão apagadas.
+    </p>
+    <form method="post" class="form-actions">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Excluir</button>
+        <a href="{% url 'recurrence-list' %}" class="cancel-link">Cancelar</a>
+    </form>
+</div>
+{% endblock %}

@@ -8,12 +8,14 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic import CreateView, DeleteView, ListView, UpdateView
 
-from .forms import TransactionForm
-from .models import Category, Transaction
+from .forms import RecurrenceForm, TransactionForm
+from .models import Category, Recurrence, Transaction
+from .services import generate_due_recurrences
 
 
 @login_required
 def dashboard(request):
+    generate_due_recurrences(request.user)
     today = timezone.localdate()
     transactions = (
         Transaction.objects.filter(user=request.user, date__year=today.year, date__month=today.month)
@@ -47,6 +49,11 @@ class TransactionListView(LoginRequiredMixin, ListView):
     template_name = "finance/transaction_list.html"
     context_object_name = "transactions"
     paginate_by = 20
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            generate_due_recurrences(request.user)
+        return super().dispatch(request, *args, **kwargs)
 
     def get_selected_month(self):
         today = timezone.localdate()
@@ -123,3 +130,44 @@ class TransactionUpdateView(UserTransactionFormMixin, UpdateView):
 
 class TransactionDeleteView(UserTransactionMixin, DeleteView):
     template_name = "finance/transaction_confirm_delete.html"
+
+
+class RecurrenceListView(LoginRequiredMixin, ListView):
+    model = Recurrence
+    template_name = "finance/recurrence_list.html"
+    context_object_name = "recurrences"
+
+    def get_queryset(self):
+        return Recurrence.objects.filter(user=self.request.user).select_related("category")
+
+
+class UserRecurrenceMixin(LoginRequiredMixin):
+    model = Recurrence
+    success_url = reverse_lazy("recurrence-list")
+
+    def get_queryset(self):
+        return Recurrence.objects.filter(user=self.request.user)
+
+
+class UserRecurrenceFormMixin(UserRecurrenceMixin):
+    form_class = RecurrenceForm
+    template_name = "finance/recurrence_form.html"
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+
+class RecurrenceCreateView(UserRecurrenceFormMixin, CreateView):
+    def form_valid(self, form):
+        form.instance.user = self.request.user
+        return super().form_valid(form)
+
+
+class RecurrenceUpdateView(UserRecurrenceFormMixin, UpdateView):
+    pass
+
+
+class RecurrenceDeleteView(UserRecurrenceMixin, DeleteView):
+    template_name = "finance/recurrence_confirm_delete.html"
